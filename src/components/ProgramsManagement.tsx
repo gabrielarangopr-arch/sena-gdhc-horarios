@@ -234,7 +234,7 @@ export const ProgramsManagement: React.FC<ProgramsManagementProps> = ({
                     onChange={e => setJornada(e.target.value as JornadaType)}
                     className="w-full p-2 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-[#39A900] focus:outline-hidden"
                   >
-                    <option value="Mañana">Mañana (06:00 - 12:00)</option>
+                    <option value="Mañana">Mañana (07:00 - 12:00)</option>
                     <option value="Tarde">Tarde (12:00 - 18:00)</option>
                     <option value="Noche">Noche (18:00 - 22:00)</option>
                     <option value="Mixta">Mixta</option>

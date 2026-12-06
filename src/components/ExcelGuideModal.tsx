@@ -193,7 +193,7 @@ export const ExcelGuideModal: React.FC<ExcelGuideModalProps> = ({
                   <span>Ejemplo de filas válidas en el archivo Excel:</span>
                 </h5>
                 <div className="bg-slate-900 text-slate-100 font-mono text-[11px] p-4 rounded-xl overflow-x-auto border border-slate-800 leading-relaxed">
-                  <div className="text-emerald-400 font-bold">cedula_instructor | codigo_ficha | numero_ambiente | dia_semana | hora_inicio | hora_fin | competencia</div>
+                  <div className="text-emerald-400 font-bold">cedula_instructor | codigo_ficha | numero_ambiente | dia_semana | hora_inicio | hora_fin | competencia | resultado_aprendizaje</div>
                   <div className="text-slate-300">71987654          | 2824356      | Ambiente 301    | 1          | 07:00       | 12:00    | Desarrollo Web Full-Stack</div>
                   <div className="text-slate-300">43876543          | 2712940      | Ambiente 204    | 3          | 13:00       | 18:00    | Redes y Seguridad Informática</div>
                   <div className="text-slate-300">1017554433        | 2824356      | Ambiente 405    | 4          | 08:00       | 12:00    | Algoritmia y Pruebas Unitarias</div>

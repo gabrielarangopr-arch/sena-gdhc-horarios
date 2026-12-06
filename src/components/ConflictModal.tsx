@@ -115,9 +115,14 @@ export const ConflictModal: React.FC<ConflictModalProps> = ({
                   <BookOpen className="w-4 h-4 text-slate-400 mt-0.5" />
                   <div>
                     <span className="text-slate-500 dark:text-slate-400 block text-[11px]">Ficha & Competencia:</span>
-                    <span className="font-medium text-slate-800 dark:text-slate-200">
+                    <span className="font-medium text-slate-800 dark:text-slate-200 block">
                       {existingPrograma?.codigo_ficha} - {existing.materia_competencia}
                     </span>
+                    {existing.resultado_aprendizaje && (
+                      <span className="text-[11px] text-sky-700 dark:text-sky-300 block mt-0.5">
+                        RAP: {existing.resultado_aprendizaje}
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>

@@ -21,6 +21,7 @@ export class ExcelService {
         hora_inicio: '14:00',
         hora_fin: '18:00',
         competencia: 'Seguridad en Aplicaciones Web y Pruebas OWASP',
+        resultado_aprendizaje: 'RAP 01: Auditar y corregir vulnerabilidades en el código fuente',
       },
       {
         cedula_instructor: '43876543',
@@ -64,6 +65,7 @@ export class ExcelService {
       { wch: 14 }, // hora_inicio
       { wch: 14 }, // hora_fin
       { wch: 45 }, // competencia
+      { wch: 45 }, // resultado_aprendizaje
     ];
 
     XLSX.writeFile(wb, 'Plantilla_Carga_Masiva_Horarios_SENA.xlsx');
@@ -166,6 +168,7 @@ export class ExcelService {
       let horaInicio = sanitizeInput(row.hora_inicio || row.inicio);
       let horaFin = sanitizeInput(row.hora_fin || row.fin);
       const competencia = sanitizeInput(row.competencia || row.materia || 'Competencia Técnica');
+      const resultadoAprendizaje = sanitizeInput(row.resultado_aprendizaje || row.rap || row.resultado || '');
 
       // Formatear horas si vienen como decimales de Excel o HH:MM
       horaInicio = this.normalizeTime(horaInicio, '07:00');
@@ -197,7 +200,13 @@ export class ExcelService {
         errors.push(`No se encontró el ambiente "${rawAmbiente}".`);
       }
 
-      // Validar orden de horas
+      // Validar orden y franja institucional de horas (07:00 - 22:00)
+      if (horaInicio < '07:00') {
+        errors.push(`No se permiten clases antes de las 07:00 AM (hora ingresada: ${horaInicio}).`);
+      }
+      if (horaFin > '22:00') {
+        errors.push(`La hora de fin (${horaFin}) supera el cierre de jornada institucional (22:00).`);
+      }
       if (horaInicio >= horaFin) {
         errors.push(`La hora de inicio (${horaInicio}) debe ser estrictamente menor que la hora de fin (${horaFin}).`);
       }
@@ -205,7 +214,7 @@ export class ExcelService {
       let conflict: OverlapConflict = { hasConflict: false, conflictType: 'NONE', description: '' };
 
       if (errors.length === 0 && instructor && programa && ambiente) {
-        const candidate = {
+        const candidate: Omit<Horario, 'id' | 'created_at'> = {
           instructor_id: instructor.id,
           programa_id: programa.id,
           ambiente_id: ambiente.id,
@@ -213,6 +222,7 @@ export class ExcelService {
           hora_inicio: horaInicio,
           hora_fin: horaFin,
           materia_competencia: competencia,
+          resultado_aprendizaje: resultadoAprendizaje || undefined,
           created_by: 'usr-admin-01',
         };
 
@@ -267,6 +277,7 @@ export class ExcelService {
             hora_inicio: horaInicio,
             hora_fin: horaFin,
             competencia,
+            resultado_aprendizaje: resultadoAprendizaje || undefined,
           },
           isValid: errors.length === 0,
           errors,
@@ -284,6 +295,7 @@ export class ExcelService {
             hora_inicio: horaInicio,
             hora_fin: horaFin,
             competencia,
+            resultado_aprendizaje: resultadoAprendizaje || undefined,
           },
           isValid: false,
           errors,
@@ -427,6 +439,7 @@ export class ExcelService {
         'Cédula Instructor': instructor?.cedula || '',
         Ambiente: `${ambiente?.numero_ambiente || ''} (${ambiente?.sede || ''})`,
         Competencia: h.materia_competencia,
+        'Resultado de Aprendizaje': h.resultado_aprendizaje || '',
         Jornada: programa?.jornada || '',
       };
     });

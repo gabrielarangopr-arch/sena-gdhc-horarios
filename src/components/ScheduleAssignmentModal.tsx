@@ -1,47 +1,127 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { X, Calendar, Clock, MapPin, User, BookOpen, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { Horario, Profile, Ambiente, Programa } from '../types';
-import { validateHorarioOverlap, DIAS_SEMANA } from '../services/overlapEngine';
+import { validateHorarioOverlap, DIAS_SEMANA, timeToMinutes } from '../services/overlapEngine';
 
 interface ScheduleAssignmentModalProps {
+  isOpen?: boolean;
   initialHorario?: Partial<Horario>;
   isEditing?: boolean;
-  horarios: Horario[];
+  horarios?: Horario[];
+  existingHorarios?: Horario[];
   profiles: Profile[];
   ambientes: Ambiente[];
   programas: Programa[];
-  currentUserId: string;
-  onSave: (horario: Omit<Horario, 'id' | 'created_at'>) => boolean | Promise<boolean>;
+  currentUserId?: string;
+  defaultDay?: number;
+  defaultTime?: string;
+  onSave: (horario: Omit<Horario, 'id' | 'created_at'>) => any;
   onClose: () => void;
 }
 
 export const ScheduleAssignmentModal: React.FC<ScheduleAssignmentModalProps> = ({
+  isOpen = true,
   initialHorario,
   isEditing = false,
   horarios,
-  profiles,
-  ambientes,
-  programas,
+  existingHorarios,
+  profiles = [],
+  ambientes = [],
+  programas = [],
   currentUserId,
+  defaultDay,
+  defaultTime,
   onSave,
   onClose,
 }) => {
-  const instructors = profiles.filter(p => p.rol === 'instructor');
+  // Lista unificada y memorizada para evitar ciclos infinitos en useEffect
+  const activeHorariosList = useMemo(
+    () => (Array.isArray(horarios) ? horarios : Array.isArray(existingHorarios) ? existingHorarios : []),
+    [horarios, existingHorarios]
+  );
+
+  const instructors = useMemo(
+    () => (Array.isArray(profiles) ? profiles.filter(p => p.rol === 'instructor') : []),
+    [profiles]
+  );
+
+  const effectiveIsEditing = isEditing || Boolean(initialHorario?.id);
+
+  const normalizeStartTime = (t?: string) => {
+    if (!t) return '07:00';
+    return timeToMinutes(t) < 7 * 60 ? '07:00' : t;
+  };
+
+  const computeDefaultEndTime = (startStr: string) => {
+    const parts = startStr.split(':').map(Number);
+    const h = isNaN(parts[0]) ? 7 : parts[0];
+    const m = isNaN(parts[1]) ? 0 : parts[1];
+    const nextH = Math.min(22, Math.max(8, h + 1));
+    return `${String(nextH).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  };
 
   const [instructorId, setInstructorId] = useState(initialHorario?.instructor_id || instructors[0]?.id || '');
   const [programaId, setProgramaId] = useState(initialHorario?.programa_id || programas[0]?.id || '');
   const [ambienteId, setAmbienteId] = useState(initialHorario?.ambiente_id || ambientes[0]?.id || '');
-  const [diaSemana, setDiaSemana] = useState(initialHorario?.dia_semana ? Number(initialHorario.dia_semana) : 1);
-  const [horaInicio, setHoraInicio] = useState(initialHorario?.hora_inicio || '07:00');
-  const [horaFin, setHoraFin] = useState(initialHorario?.hora_fin || '11:00');
+  const [diaSemana, setDiaSemana] = useState<number>(() => {
+    if (initialHorario?.dia_semana) return Number(initialHorario.dia_semana);
+    if (defaultDay !== undefined && defaultDay !== null) return Number(defaultDay);
+    return 1;
+  });
+  const [horaInicio, setHoraInicio] = useState<string>(() => {
+    if (initialHorario?.hora_inicio) return initialHorario.hora_inicio;
+    if (defaultTime) return normalizeStartTime(defaultTime);
+    return '07:00';
+  });
+
+  const [horaFin, setHoraFin] = useState<string>(() => {
+    if (initialHorario?.hora_fin) return initialHorario.hora_fin;
+    const start = defaultTime ? normalizeStartTime(defaultTime) : '07:00';
+    return computeDefaultEndTime(start);
+  });
+
   const [materiaCompetencia, setMateriaCompetencia] = useState(initialHorario?.materia_competencia || '');
+  const [resultadoAprendizaje, setResultadoAprendizaje] = useState(initialHorario?.resultado_aprendizaje || '');
   
   const [liveConflict, setLiveConflict] = useState<any>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Sincronizar estados cuando cambian las props iniciales o valores por defecto
+  useEffect(() => {
+    if (initialHorario?.instructor_id) setInstructorId(initialHorario.instructor_id);
+    else if (!instructorId && instructors[0]?.id) setInstructorId(instructors[0].id);
+
+    if (initialHorario?.programa_id) setProgramaId(initialHorario.programa_id);
+    else if (!programaId && programas[0]?.id) setProgramaId(programas[0].id);
+
+    if (initialHorario?.ambiente_id) setAmbienteId(initialHorario.ambiente_id);
+    else if (!ambienteId && ambientes[0]?.id) setAmbienteId(ambientes[0].id);
+
+    if (initialHorario?.dia_semana) setDiaSemana(Number(initialHorario.dia_semana));
+    else if (defaultDay !== undefined && defaultDay !== null) setDiaSemana(Number(defaultDay));
+
+    if (initialHorario?.hora_inicio) {
+      setHoraInicio(initialHorario.hora_inicio);
+    } else if (defaultTime) {
+      const safeStart = normalizeStartTime(defaultTime);
+      setHoraInicio(safeStart);
+      if (!initialHorario?.hora_fin) {
+        setHoraFin(computeDefaultEndTime(safeStart));
+      }
+    }
+
+    if (initialHorario?.hora_fin) setHoraFin(initialHorario.hora_fin);
+    if (initialHorario?.materia_competencia !== undefined) setMateriaCompetencia(initialHorario.materia_competencia);
+    if (initialHorario?.resultado_aprendizaje !== undefined) setResultadoAprendizaje(initialHorario.resultado_aprendizaje || '');
+  }, [initialHorario, defaultDay, defaultTime]);
 
   // Ejecutar validación de OVERLAPS en tiempo real cada vez que cambia un campo
   useEffect(() => {
-    if (!instructorId || !programaId || !ambienteId || !horaInicio || !horaFin) return;
+    if (!instructorId || !programaId || !ambienteId || !horaInicio || !horaFin) {
+      setLiveConflict(null);
+      return;
+    }
 
     const conflict = validateHorarioOverlap(
       {
@@ -52,26 +132,53 @@ export const ScheduleAssignmentModal: React.FC<ScheduleAssignmentModalProps> = (
         hora_inicio: horaInicio,
         hora_fin: horaFin,
       },
-      horarios,
-      isEditing && initialHorario?.id ? initialHorario.id : undefined,
+      activeHorariosList,
+      effectiveIsEditing && initialHorario?.id ? initialHorario.id : undefined,
       profiles,
       ambientes,
       programas
     );
 
     setLiveConflict(conflict);
-  }, [instructorId, programaId, ambienteId, diaSemana, horaInicio, horaFin, horarios, isEditing, initialHorario, profiles, ambientes, programas]);
+  }, [instructorId, programaId, ambienteId, diaSemana, horaInicio, horaFin, activeHorariosList, effectiveIsEditing, initialHorario, profiles, ambientes, programas]);
+
+  const handleHoraInicioChange = (newStart: string) => {
+    setHoraInicio(newStart);
+    if (newStart && (!horaFin || timeToMinutes(horaFin) <= timeToMinutes(newStart))) {
+      setHoraFin(computeDefaultEndTime(newStart));
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+
+    if (!programaId || !instructorId || !ambienteId) {
+      setFormError('Debes seleccionar un Programa/Ficha, un Instructor y un Ambiente disponibles.');
+      return;
+    }
 
     if (!materiaCompetencia.trim()) {
       setFormError('Por favor ingrese la competencia o asignatura a impartir.');
       return;
     }
 
-    if (horaInicio >= horaFin) {
+    if (!resultadoAprendizaje.trim()) {
+      setFormError('Por favor ingrese el Resultado de Aprendizaje (RAP) asociado a la competencia.');
+      return;
+    }
+
+    if (timeToMinutes(horaInicio) < 7 * 60) {
+      setFormError('No se permiten clases antes de las 07:00 AM según el reglamento de jornada SENA.');
+      return;
+    }
+
+    if (timeToMinutes(horaFin) > 22 * 60) {
+      setFormError('La hora de fin no puede superar las 22:00.');
+      return;
+    }
+
+    if (timeToMinutes(horaInicio) >= timeToMinutes(horaFin)) {
       setFormError('La hora de inicio debe ser anterior a la hora de fin.');
       return;
     }
@@ -81,6 +188,7 @@ export const ScheduleAssignmentModal: React.FC<ScheduleAssignmentModalProps> = (
       return;
     }
 
+    const adminFallbackId = profiles.find(p => p.rol === 'admin')?.id || '';
     const payload: Omit<Horario, 'id' | 'created_at'> = {
       instructor_id: instructorId,
       programa_id: programaId,
@@ -89,27 +197,38 @@ export const ScheduleAssignmentModal: React.FC<ScheduleAssignmentModalProps> = (
       hora_inicio: horaInicio,
       hora_fin: horaFin,
       materia_competencia: materiaCompetencia.trim(),
-      created_by: currentUserId,
+      resultado_aprendizaje: resultadoAprendizaje.trim() || undefined,
+      created_by: currentUserId || adminFallbackId,
     };
 
-    const success = await onSave(payload);
-    if (success) {
-      onClose();
+    setIsSubmitting(true);
+    try {
+      const success = await onSave(payload);
+      if (success) {
+        onClose();
+      }
+    } catch (err: any) {
+      setFormError(err?.message || 'Ocurrió un error inesperado al guardar el horario.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
+  if (isOpen === false) return null;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs animate-in fade-in">
-      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl max-w-lg w-full border border-slate-200 dark:border-slate-800 overflow-hidden transition-colors">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl max-w-lg w-full max-h-[92vh] flex flex-col border border-slate-200 dark:border-slate-800 overflow-hidden transition-colors">
         {/* Modal Header */}
-        <div className="bg-[#00324D] dark:bg-slate-950 text-white p-4 flex items-center justify-between">
+        <div className="bg-[#00324D] dark:bg-slate-950 text-white p-4 flex items-center justify-between shrink-0">
           <div className="flex items-center space-x-2">
             <Calendar className="w-5 h-5 text-[#39A900]" />
             <h3 className="text-sm sm:text-base font-bold">
-              {isEditing ? 'Editar Asignación de Horario' : 'Asignar Nuevo Bloque de Horario'}
+              {effectiveIsEditing ? 'Editar Asignación de Horario' : 'Asignar Nuevo Bloque de Horario'}
             </h3>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="text-gray-300 hover:text-white p-1 rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
           >
@@ -118,7 +237,7 @@ export const ScheduleAssignmentModal: React.FC<ScheduleAssignmentModalProps> = (
         </div>
 
         {/* Modal Form */}
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto">
           {/* Live Validation Indicator Banner */}
           {liveConflict && (
             <div
@@ -160,6 +279,7 @@ export const ScheduleAssignmentModal: React.FC<ScheduleAssignmentModalProps> = (
               required
               className="w-full p-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-[#39A900] focus:outline-hidden"
             >
+              {programas.length === 0 && <option value="">Sin fichas registradas</option>}
               {programas.map(p => (
                 <option key={p.id} value={p.id}>
                   {p.codigo_ficha} - {p.nombre_programa} ({p.jornada})
@@ -180,6 +300,7 @@ export const ScheduleAssignmentModal: React.FC<ScheduleAssignmentModalProps> = (
               required
               className="w-full p-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-[#39A900] focus:outline-hidden"
             >
+              {instructors.length === 0 && <option value="">Sin instructores registrados</option>}
               {instructors.map(inst => (
                 <option key={inst.id} value={inst.id}>
                   {inst.nombre_completo} (CC: {inst.cedula}) - {inst.especialidad || 'Instructor SENA'}
@@ -200,6 +321,7 @@ export const ScheduleAssignmentModal: React.FC<ScheduleAssignmentModalProps> = (
               required
               className="w-full p-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-[#39A900] focus:outline-hidden"
             >
+              {ambientes.length === 0 && <option value="">Sin ambientes registrados</option>}
               {ambientes.map(amb => (
                 <option key={amb.id} value={amb.id}>
                   {amb.numero_ambiente} - {amb.nombre_ambiente} ({amb.sede}) [Cap: {amb.capacidad}]
@@ -235,8 +357,10 @@ export const ScheduleAssignmentModal: React.FC<ScheduleAssignmentModalProps> = (
               </label>
               <input
                 type="time"
+                min="07:00"
+                max="21:59"
                 value={horaInicio}
-                onChange={e => setHoraInicio(e.target.value)}
+                onChange={e => handleHoraInicioChange(e.target.value)}
                 required
                 className="w-full p-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-[#39A900] focus:outline-hidden"
               />
@@ -249,6 +373,8 @@ export const ScheduleAssignmentModal: React.FC<ScheduleAssignmentModalProps> = (
               </label>
               <input
                 type="time"
+                min="07:01"
+                max="22:00"
                 value={horaFin}
                 onChange={e => setHoraFin(e.target.value)}
                 required
@@ -257,19 +383,43 @@ export const ScheduleAssignmentModal: React.FC<ScheduleAssignmentModalProps> = (
             </div>
           </div>
 
-          {/* Materia / Competencia */}
-          <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
-              Competencia / Resultado de Aprendizaje / Materia *
-            </label>
-            <input
-              type="text"
-              value={materiaCompetencia}
-              onChange={e => setMateriaCompetencia(e.target.value)}
-              required
-              placeholder="Ej: Construcción de Bases de Datos Relacionales y NoSQL"
-              className="w-full p-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:ring-2 focus:ring-[#39A900] focus:outline-hidden"
-            />
+          {/* Competencia y Resultado de Aprendizaje (RAP) */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1 flex items-center gap-1.5">
+                <BookOpen className="w-3.5 h-3.5 text-[#39A900]" />
+                <span>Norma / Competencia a Impartir *</span>
+              </label>
+              <input
+                type="text"
+                value={materiaCompetencia}
+                onChange={e => setMateriaCompetencia(e.target.value)}
+                required
+                placeholder="Ej: Construcción de Bases de Datos Relacionales"
+                className="w-full p-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:ring-2 focus:ring-[#39A900] focus:outline-hidden"
+              />
+              <span className="text-[10px] text-slate-400 mt-1 block">
+                Define la competencia laboral o técnica del programa de formación.
+              </span>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1 flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                <span>Resultado de Aprendizaje (RAP) *</span>
+              </label>
+              <input
+                type="text"
+                value={resultadoAprendizaje}
+                onChange={e => setResultadoAprendizaje(e.target.value)}
+                required
+                placeholder="Ej: RAP 01 - Diseñar el modelo entidad-relación del sistema"
+                className="w-full p-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:ring-2 focus:ring-[#39A900] focus:outline-hidden"
+              />
+              <span className="text-[10px] text-slate-400 mt-1 block">
+                Logro evaluativo específico asociado a la competencia.
+              </span>
+            </div>
           </div>
 
           {/* Form Actions */}
@@ -283,14 +433,14 @@ export const ScheduleAssignmentModal: React.FC<ScheduleAssignmentModalProps> = (
             </button>
             <button
               type="submit"
-              disabled={Boolean(liveConflict?.hasConflict)}
+              disabled={Boolean(liveConflict?.hasConflict) || isSubmitting}
               className={`px-4 py-2 text-xs font-bold text-white rounded-xl transition-colors shadow-xs cursor-pointer ${
-                liveConflict?.hasConflict
+                liveConflict?.hasConflict || isSubmitting
                   ? 'bg-slate-400 dark:bg-slate-700 cursor-not-allowed opacity-60'
                   : 'bg-[#39A900] hover:bg-[#226d00]'
               }`}
             >
-              {isEditing ? 'Actualizar Horario' : 'Guardar Horario'}
+              {isSubmitting ? 'Guardando...' : effectiveIsEditing ? 'Actualizar Horario' : 'Guardar Horario'}
             </button>
           </div>
         </form>

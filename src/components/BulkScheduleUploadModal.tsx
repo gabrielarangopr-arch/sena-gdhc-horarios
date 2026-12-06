@@ -283,7 +283,7 @@ export const BulkScheduleUploadModal: React.FC<BulkScheduleUploadModalProps> = (
                             CC {res.rawData.cedula_instructor} | Ficha {res.rawData.codigo_ficha} | {res.rawData.numero_ambiente}
                           </div>
                           <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                            {getDiaNombre(Number(res.rawData.dia_semana))} ({res.rawData.hora_inicio} - {res.rawData.hora_fin}) — {res.rawData.competencia}
+                            {getDiaNombre(Number(res.rawData.dia_semana))} ({res.rawData.hora_inicio} - {res.rawData.hora_fin}) — {res.rawData.competencia} {res.rawData.resultado_aprendizaje ? `[RAP: ${res.rawData.resultado_aprendizaje}]` : ''}
                           </div>
                           {res.errors.length > 0 && (
                             <div className="mt-1 text-[11px] text-[#D32F2F] dark:text-red-400 font-medium space-y-0.5">

@@ -160,9 +160,17 @@ export const InstructorView: React.FC<InstructorViewProps> = ({
                                   </span>
                                 </div>
 
-                                <h4 className="text-xs font-bold text-slate-900 dark:text-white leading-snug">
-                                  {h.materia_competencia}
-                                </h4>
+                                <div>
+                                  <h4 className="text-xs font-bold text-slate-900 dark:text-white leading-snug">
+                                    {h.materia_competencia}
+                                  </h4>
+                                  {h.resultado_aprendizaje && (
+                                    <div className="mt-1 text-[10px] text-sky-700 dark:text-sky-300 font-medium bg-sky-50 dark:bg-sky-950/40 border border-sky-100 dark:border-sky-900/60 rounded px-1.5 py-0.5 leading-tight">
+                                      <span className="font-bold uppercase text-[9px] mr-1 text-sky-800 dark:text-sky-200">RAP:</span>
+                                      {h.resultado_aprendizaje}
+                                    </div>
+                                  )}
+                                </div>
 
                                 <div className="mt-2.5 pt-2 border-t border-slate-200/60 dark:border-slate-700/60 flex flex-col space-y-1.5 text-xs text-slate-600 dark:text-slate-400">
                                   <div className="flex items-center gap-1.5 truncate">

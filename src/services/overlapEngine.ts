@@ -77,7 +77,7 @@ export function validateHorarioOverlap(
     hora_inicio: string;
     hora_fin: string;
   },
-  existingHorarios: Horario[],
+  existingHorarios: Horario[] = [],
   ignoreHorarioId?: string,
   profiles: Profile[] = [],
   ambientes: Ambiente[] = [],
@@ -85,6 +85,22 @@ export function validateHorarioOverlap(
 ): OverlapConflict {
   const startMin = timeToMinutes(candidate.hora_inicio);
   const endMin = timeToMinutes(candidate.hora_fin);
+
+  if (startMin < 7 * 60) {
+    return {
+      hasConflict: true,
+      conflictType: 'MULTIPLE',
+      description: `No se permiten clases antes de las 07:00 AM (hora ingresada: ${candidate.hora_inicio}). La jornada académica inicia a las 07:00.`,
+    };
+  }
+
+  if (endMin > 22 * 60) {
+    return {
+      hasConflict: true,
+      conflictType: 'MULTIPLE',
+      description: `La hora de fin (${candidate.hora_fin}) no puede superar el cierre de jornada (22:00).`,
+    };
+  }
 
   if (startMin >= endMin) {
     return {
@@ -95,7 +111,8 @@ export function validateHorarioOverlap(
   }
 
   // Filtrar horarios que no sean el mismo que se está editando
-  const relevantHorarios = existingHorarios.filter(h => {
+  const safeExistingHorarios = Array.isArray(existingHorarios) ? existingHorarios : [];
+  const relevantHorarios = safeExistingHorarios.filter(h => {
     if (ignoreHorarioId && h.id === ignoreHorarioId) return false;
     return Number(h.dia_semana) === Number(candidate.dia_semana);
   });

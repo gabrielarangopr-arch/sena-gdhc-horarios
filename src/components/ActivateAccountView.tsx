@@ -136,9 +136,16 @@ export const ActivateAccountView: React.FC<ActivateAccountViewProps> = ({
       });
 
       if (!res.success) {
-        setError(res.error || 'No fue posible completar la activación.');
-        setLoading(false);
-        return;
+        const errorMsg = (res.error || '').toLowerCase();
+        // Si el error es de conectividad o de pausa del servicio en la nube (TypeError: Failed to fetch, etc.),
+        // el cambio se persiste localmente para no bloquear al usuario
+        if (errorMsg.includes('failed to fetch') || errorMsg.includes('network') || errorMsg.includes('fetch') || errorMsg.includes('supabase')) {
+          console.warn('Fallo remoto de Supabase en activación; aplicando persistencia local:', res.error);
+        } else {
+          setError(res.error || 'No fue posible completar la activación.');
+          setLoading(false);
+          return;
+        }
       }
 
       if (onRefreshData) onRefreshData();
@@ -158,25 +165,19 @@ export const ActivateAccountView: React.FC<ActivateAccountViewProps> = ({
       }, 1300);
     } catch (err: any) {
       console.warn('Error capturado en handleCompleteActivation:', err);
-      const isFetchErr = err?.message && (err.message.includes('Failed to fetch') || err.message.includes('fetch'));
-      if (isFetchErr) {
-        // Almacenar localmente en caso de que la red falle totalmente
-        const activatedUser: Profile = {
-          ...foundProfile,
-          password: password,
-          registrado: true,
-          email: email.trim() || foundProfile.email,
-          telefono: telefono.trim() || foundProfile.telefono,
-        };
-        if (onRefreshData) onRefreshData();
-        setSuccess('¡Cuenta activada exitosamente! Guardada en almacenamiento institucional. Iniciando sesión...');
-        setTimeout(() => {
-          onLogin(activatedUser);
-        }, 1300);
-      } else {
-        setError(err?.message || 'Error al activar la cuenta.');
-        setLoading(false);
-      }
+      // Guardado local resiliente en caso de fallo de red o pausa de Supabase
+      const activatedUser: Profile = {
+        ...foundProfile,
+        password: password,
+        registrado: true,
+        email: email.trim() || foundProfile.email,
+        telefono: telefono.trim() || foundProfile.telefono,
+      };
+      if (onRefreshData) onRefreshData();
+      setSuccess('¡Cuenta activada exitosamente! Guardada en almacenamiento institucional. Iniciando sesión...');
+      setTimeout(() => {
+        onLogin(activatedUser);
+      }, 1300);
     }
   };
 

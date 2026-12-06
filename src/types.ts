@@ -56,6 +56,7 @@ export interface Horario {
   hora_inicio: string; // "HH:MM" e.g. "07:00"
   hora_fin: string; // "HH:MM" e.g. "11:00"
   materia_competencia: string;
+  resultado_aprendizaje?: string;
   created_by: string; // FK profiles.id
   created_at: string;
 }
@@ -94,6 +95,7 @@ export interface BulkUploadRowResult {
     hora_inicio: string;
     hora_fin: string;
     competencia: string;
+    resultado_aprendizaje?: string;
   };
   isValid: boolean;
   errors: string[];

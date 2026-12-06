@@ -81,7 +81,7 @@ export function getSupabaseClient(): SupabaseClient | null {
   return null;
 }
 
-export async function testSupabaseConnection(url: string, anonKey: string): Promise<{ success: boolean; message: string }> {
+export async function testSupabaseConnection(url: string, anonKey: string): Promise<{ success: boolean; message: string; isPausedOrNetwork?: boolean }> {
   try {
     const cleanUrl = url.trim();
     const cleanKey = anonKey.trim();
@@ -89,20 +89,40 @@ export async function testSupabaseConnection(url: string, anonKey: string): Prom
     if (!cleanUrl.startsWith('https://') || !cleanUrl.includes('.supabase.co')) {
       return { success: false, message: 'La URL debe comenzar con https:// y tener el dominio .supabase.co' };
     }
+
     if (!cleanKey || cleanKey.length < 20) {
       return { success: false, message: 'La anon key pública parece inválida o muy corta.' };
     }
 
     const testClient = createClient(cleanUrl, cleanKey);
-    // Intentar una consulta a la tabla profiles
+    // Intentar una consulta con timeout y captura de errores de pausa de proyecto
     const { error } = await testClient.from('profiles').select('id, cedula', { count: 'exact', head: true });
     
-    if (error && error.code !== 'PGRST116') {
-      return { success: false, message: `Error de conexión: ${error.message} (Código: ${error.code})` };
+    if (error) {
+      const msg = (error.message || '').toLowerCase();
+      const isPaused = msg.includes('failed to fetch') || msg.includes('network') || msg.includes('paused') || msg.includes('enotfound');
+      if (isPaused) {
+        return {
+          success: false,
+          isPausedOrNetwork: true,
+          message: 'El servidor de Supabase no respondió o se encuentra en pausa por inactividad. En el panel de Supabase haz clic en "Restore / Despausar proyecto" o verifica la URL.',
+        };
+      }
+      if (error.code !== 'PGRST116') {
+        return { success: false, message: `Error de conexión: ${error.message} (Código: ${error.code || 'N/A'})` };
+      }
     }
 
     return { success: true, message: 'Conexión a Supabase establecida y validada correctamente.' };
   } catch (err: any) {
-    return { success: false, message: err?.message || 'No se pudo contactar el servidor de Supabase.' };
+    const msg = (err?.message || '').toLowerCase();
+    const isPaused = msg.includes('failed to fetch') || msg.includes('fetch') || msg.includes('network') || msg.includes('enotfound');
+    return {
+      success: false,
+      isPausedOrNetwork: isPaused,
+      message: isPaused
+        ? 'No se pudo contactar el servidor de Supabase (Failed to fetch). Si la base de datos se pausó por inactividad, por favor reactívala en supabase.com/dashboard.'
+        : (err?.message || 'No se pudo contactar el servidor de Supabase.'),
+    };
   }
 }

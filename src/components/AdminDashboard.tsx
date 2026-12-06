@@ -76,6 +76,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const handleOpenEdit = (horario: Horario) => {
     setEditingHorario(horario);
+    setDefaultDay(undefined);
+    setDefaultTime(undefined);
     setShowAssignModal(true);
   };
 
@@ -360,12 +362,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {showAssignModal && (
         <ScheduleAssignmentModal
           isOpen={showAssignModal}
+          isEditing={Boolean(editingHorario)}
           onClose={() => setShowAssignModal(false)}
           onSave={handleSaveAssignment}
           profiles={profiles}
           programas={programas}
           ambientes={ambientes}
+          horarios={horarios}
           existingHorarios={horarios}
+          currentUserId={profiles.find(p => p.rol === 'admin')?.id || ''}
           initialHorario={editingHorario || undefined}
           defaultDay={defaultDay}
           defaultTime={defaultTime}

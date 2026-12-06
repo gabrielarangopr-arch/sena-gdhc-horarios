@@ -30,16 +30,23 @@ interface ScheduleMatrixProps {
   onDeleteHorario: (id: string) => void;
 }
 
-// Bloques horarios estándar de formación SENA (06:00 a 22:00)
+// Bloques horarios estándar institucionales SENA (Franja horaria oficial de 07:00 a 22:00, con granularidad de 1 hora)
 const TIME_SLOTS = [
-  { start: '06:00', end: '08:00', label: '06:00 - 08:00' },
-  { start: '08:00', end: '10:00', label: '08:00 - 10:00' },
-  { start: '10:00', end: '12:00', label: '10:00 - 12:00' },
-  { start: '12:00', end: '14:00', label: '12:00 - 14:00' },
-  { start: '14:00', end: '16:00', label: '14:00 - 16:00' },
-  { start: '16:00', end: '18:00', label: '16:00 - 18:00' },
-  { start: '18:00', end: '20:00', label: '18:00 - 20:00' },
-  { start: '20:00', end: '22:00', label: '20:00 - 22:00' },
+  { start: '07:00', end: '08:00', label: '07:00 - 08:00' },
+  { start: '08:00', end: '09:00', label: '08:00 - 09:00' },
+  { start: '09:00', end: '10:00', label: '09:00 - 10:00' },
+  { start: '10:00', end: '11:00', label: '10:00 - 11:00' },
+  { start: '11:00', end: '12:00', label: '11:00 - 12:00' },
+  { start: '12:00', end: '13:00', label: '12:00 - 13:00' },
+  { start: '13:00', end: '14:00', label: '13:00 - 14:00' },
+  { start: '14:00', end: '15:00', label: '14:00 - 15:00' },
+  { start: '15:00', end: '16:00', label: '15:00 - 16:00' },
+  { start: '16:00', end: '17:00', label: '16:00 - 17:00' },
+  { start: '17:00', end: '18:00', label: '17:00 - 18:00' },
+  { start: '18:00', end: '19:00', label: '18:00 - 19:00' },
+  { start: '19:00', end: '20:00', label: '19:00 - 20:00' },
+  { start: '20:00', end: '21:00', label: '20:00 - 21:00' },
+  { start: '21:00', end: '22:00', label: '21:00 - 22:00' },
 ];
 
 export const ScheduleMatrix: React.FC<ScheduleMatrixProps> = ({
@@ -81,7 +88,7 @@ export const ScheduleMatrix: React.FC<ScheduleMatrixProps> = ({
         const q = searchQuery.toLowerCase();
         const inst = profiles.find(p => p.id === h.instructor_id);
         const amb = ambientes.find(a => a.id === h.ambiente_id);
-        const matchText = `${h.materia_competencia} ${prog?.codigo_ficha} ${prog?.nombre_programa} ${inst?.nombre_completo} ${amb?.numero_ambiente}`.toLowerCase();
+        const matchText = `${h.materia_competencia} ${h.resultado_aprendizaje || ''} ${prog?.codigo_ficha} ${prog?.nombre_programa} ${inst?.nombre_completo} ${amb?.numero_ambiente}`.toLowerCase();
         if (!matchText.includes(q)) return false;
       }
 
@@ -237,7 +244,7 @@ export const ScheduleMatrix: React.FC<ScheduleMatrixProps> = ({
               className="w-full p-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-slate-100 focus:ring-1 focus:ring-[#39A900] focus:outline-hidden"
             >
               <option value="all">Todas las Jornadas</option>
-              <option value="Mañana">Mañana (06:00 - 12:00)</option>
+              <option value="Mañana">Mañana (07:00 - 12:00)</option>
               <option value="Tarde">Tarde (12:00 - 18:00)</option>
               <option value="Noche">Noche (18:00 - 22:00)</option>
               <option value="Mixta">Mixta</option>
@@ -291,7 +298,7 @@ export const ScheduleMatrix: React.FC<ScheduleMatrixProps> = ({
                 {/* Time Slot Header */}
                 <td className="p-3 text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-900/90 border-r border-slate-200 dark:border-slate-800 align-top whitespace-nowrap">
                   <div className="text-[#00324D] dark:text-emerald-400">{slot.label}</div>
-                  <div className="text-[10px] text-slate-400 dark:text-slate-500 font-normal mt-0.5">2 Horas</div>
+                  <div className="text-[10px] text-slate-400 dark:text-slate-500 font-normal mt-0.5">1 Hora</div>
                 </td>
 
                 {/* Day Columns */}
@@ -344,9 +351,18 @@ export const ScheduleMatrix: React.FC<ScheduleMatrixProps> = ({
                                   </span>
                                 </div>
 
-                                {/* Subject / Competence */}
-                                <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 mt-1 line-clamp-2 leading-tight">
-                                  {h.materia_competencia}
+                                {/* Subject / Competence & RAP */}
+                                <div className="mt-1 space-y-0.5">
+                                  <div className="text-xs font-bold text-slate-900 dark:text-slate-100 line-clamp-2 leading-tight flex items-start gap-1">
+                                    <span className="text-[#39A900] text-[10px] font-mono shrink-0 uppercase">Comp:</span>
+                                    <span>{h.materia_competencia}</span>
+                                  </div>
+                                  {h.resultado_aprendizaje && (
+                                    <div className="text-[10px] text-sky-700 dark:text-sky-300 font-medium bg-sky-50 dark:bg-sky-950/50 border border-sky-100 dark:border-sky-900/60 rounded px-1.5 py-0.5 line-clamp-2 leading-tight">
+                                      <span className="font-bold text-[9px] uppercase tracking-wide mr-1 text-sky-800 dark:text-sky-200">RAP:</span>
+                                      {h.resultado_aprendizaje}
+                                    </div>
+                                  )}
                                 </div>
 
                                 {/* Details: Instructor & Room */}

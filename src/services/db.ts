@@ -56,22 +56,40 @@ export const SEED_NOTIFICACIONES: Notificacion[] = [];
  */
 export function isSupabaseNetworkOrFetchError(errOrMsg: any): boolean {
   if (!errOrMsg) return false;
-  const msg = (typeof errOrMsg === 'string' ? errOrMsg : (errOrMsg.message || errOrMsg.error_description || String(errOrMsg))).toLowerCase();
+  // Si viene un objeto de error estructurado con status 0 o código vacío/vacío
+  if (typeof errOrMsg === 'object') {
+    if (errOrMsg.status === 0 || errOrMsg.name === 'TypeError' || errOrMsg.name === 'FetchError') {
+      return true;
+    }
+  }
+  const msg = (
+    typeof errOrMsg === 'string'
+      ? errOrMsg
+      : (errOrMsg.message || errOrMsg.error_description || errOrMsg.details || String(errOrMsg))
+  ).toLowerCase();
+
   return (
     msg.includes('failed to fetch') ||
+    msg.includes('fetch failed') ||
     msg.includes('networkerror') ||
+    msg.includes('network error') ||
     msg.includes('network request failed') ||
+    msg.includes('typeerror') ||
     msg.includes('enotfound') ||
     msg.includes('econnrefused') ||
-    msg.includes('fetch failed') ||
+    msg.includes('ehostunreach') ||
     msg.includes('conexion con supabase') ||
     msg.includes('conexión con supabase') ||
     msg.includes('502') ||
     msg.includes('503') ||
     msg.includes('504') ||
     msg.includes('paused') ||
+    msg.includes('pausada') ||
     msg.includes('timeout') ||
-    msg.includes('abort')
+    msg.includes('timed out') ||
+    msg.includes('abort') ||
+    msg.includes('load failed') ||
+    msg.includes('internet disconnected')
   );
 }
 
@@ -231,8 +249,16 @@ class SenaDatabaseService {
       if (hErr) {
         console.warn('Error fetching horarios from Supabase:', hErr);
       } else if (hors) {
-        this.horariosCache = hors;
-        this.setStorageItem(STORAGE_KEYS.HORARIOS, hors);
+        const mergedHorarios = hors.map(remote => {
+          const local = this.horariosCache.find(l => l.id === remote.id);
+          return {
+            ...local,
+            ...remote,
+            resultado_aprendizaje: remote.resultado_aprendizaje || local?.resultado_aprendizaje,
+          };
+        });
+        this.horariosCache = mergedHorarios;
+        this.setStorageItem(STORAGE_KEYS.HORARIOS, mergedHorarios);
       }
 
       // 5. Notificaciones
@@ -466,6 +492,12 @@ class SenaDatabaseService {
           lastError = res.error;
           const msg = res.error.message || '';
 
+          // Si es un error de conectividad / red / servidor pausado (Failed to fetch, ENOTFOUND, etc.)
+          if (isSupabaseNetworkOrFetchError(lastError)) {
+            console.warn('Supabase no disponible o pausado en updateProfile (Fallo de red / Fetch):', lastError);
+            break;
+          }
+
           // Detectar nombre de columna faltante en Supabase (PostgREST schema cache)
           const match = msg.match(/Could not find the '([^']+)' column/i) ||
                         msg.match(/column "([^"]+)" of relation/i) ||
@@ -515,6 +547,7 @@ class SenaDatabaseService {
               lastError.message.includes('column') ||
               lastError.message.includes('not found')
             ));
+
           if (!isSchemaOrNetworkError) {
             return { success: false, error: `Error de Supabase: ${lastError.message}` };
           }
@@ -548,7 +581,6 @@ class SenaDatabaseService {
     } else {
       profiles[index] = mergedLocally;
     }
-
     this.profilesCache = profiles;
     this.setStorageItem(STORAGE_KEYS.PROFILES, profiles);
     return { success: true, profile: mergedLocally };
@@ -1039,6 +1071,7 @@ class SenaDatabaseService {
               hora_inicio: newHorario.hora_inicio,
               hora_fin: newHorario.hora_fin,
               materia_competencia: newHorario.materia_competencia,
+              resultado_aprendizaje: newHorario.resultado_aprendizaje || null,
               created_by: newHorario.created_by || null,
             },
           ])
@@ -1046,6 +1079,44 @@ class SenaDatabaseService {
           .single();
 
         if (error) {
+          // Si la columna resultado_aprendizaje aún no existe en Supabase, reintentar sin ella
+          if (error.message && error.message.includes('resultado_aprendizaje')) {
+            const retryRes = await supabase
+              .from('horarios')
+              .insert([
+                {
+                  id: newHorario.id,
+                  instructor_id: newHorario.instructor_id,
+                  programa_id: newHorario.programa_id,
+                  ambiente_id: newHorario.ambiente_id,
+                  dia_semana: newHorario.dia_semana,
+                  hora_inicio: newHorario.hora_inicio,
+                  hora_fin: newHorario.hora_fin,
+                  materia_competencia: newHorario.materia_competencia,
+                  created_by: newHorario.created_by || null,
+                },
+              ])
+              .select()
+              .single();
+
+            if (!retryRes.error && retryRes.data) {
+              const merged = {
+                ...newHorario,
+                ...retryRes.data,
+                resultado_aprendizaje: newHorario.resultado_aprendizaje,
+              };
+              this.horariosCache = [...this.horariosCache, merged];
+              this.setStorageItem(STORAGE_KEYS.HORARIOS, this.horariosCache);
+              this.createNotification({
+                usuario_id: newHorario.instructor_id,
+                titulo: 'Nueva Asignación de Clase',
+                mensaje: `Se le ha asignado la competencia "${newHorario.materia_competencia}".`,
+                tipo: 'horario_nuevo',
+              });
+              return { success: true, horario: merged };
+            }
+          }
+
           if (isSupabaseNetworkOrFetchError(error)) {
             console.warn('Supabase offline/pausado en createHorario. Guardando localmente:', error);
             this.horariosCache = [...this.horariosCache, newHorario];
@@ -1062,7 +1133,12 @@ class SenaDatabaseService {
         }
 
         if (data) {
-          this.horariosCache = [...this.horariosCache, data];
+          const finalHorario = {
+            ...newHorario,
+            ...data,
+            resultado_aprendizaje: data.resultado_aprendizaje || newHorario.resultado_aprendizaje,
+          };
+          this.horariosCache = [...this.horariosCache, finalHorario];
           this.setStorageItem(STORAGE_KEYS.HORARIOS, this.horariosCache);
 
           // Crear notificación
@@ -1073,10 +1149,13 @@ class SenaDatabaseService {
             tipo: 'horario_nuevo',
           });
 
-          return { success: true, horario: data };
+          return { success: true, horario: finalHorario };
         }
       } catch (err: any) {
-        return { success: false, error: err?.message };
+        if (!isSupabaseNetworkOrFetchError(err)) {
+          return { success: false, error: err?.message };
+        }
+        console.warn('Fallo de red en createHorario, guardando localmente:', err);
       }
     }
 
@@ -1128,22 +1207,41 @@ class SenaDatabaseService {
         delete payload.id;
         delete payload.created_at;
 
-        const { data, error } = await supabase.from('horarios').update(payload).eq('id', id).select().single();
+        let { data, error } = await supabase.from('horarios').update(payload).eq('id', id).select().single();
+        if (error && error.message && error.message.includes('resultado_aprendizaje')) {
+          const fallbackPayload = { ...payload };
+          delete fallbackPayload.resultado_aprendizaje;
+          if (Object.keys(fallbackPayload).length > 0) {
+            const retryRes = await supabase.from('horarios').update(fallbackPayload).eq('id', id).select().single();
+            data = retryRes.data;
+            error = retryRes.error;
+          } else {
+            error = null;
+          }
+        }
         if (error) {
           if (isSupabaseNetworkOrFetchError(error)) {
-            console.warn('Supabase offline en deleteHorario, eliminando localmente.');
+            console.warn('Supabase offline en updateHorario, actualizando localmente.');
           } else {
             return { success: false, error: `Error de Supabase: ${error.message}` };
           }
         }
 
         if (data) {
-          this.horariosCache = this.horariosCache.map(h => (h.id === id ? { ...h, ...data } : h));
+          const finalUpdated = {
+            ...merged,
+            ...data,
+            resultado_aprendizaje: updates.resultado_aprendizaje !== undefined ? updates.resultado_aprendizaje : (data.resultado_aprendizaje || merged.resultado_aprendizaje),
+          };
+          this.horariosCache = this.horariosCache.map(h => (h.id === id ? finalUpdated : h));
           this.setStorageItem(STORAGE_KEYS.HORARIOS, this.horariosCache);
-          return { success: true, horario: data };
+          return { success: true, horario: finalUpdated };
         }
       } catch (err: any) {
-        return { success: false, error: err?.message };
+        if (!isSupabaseNetworkOrFetchError(err)) {
+          return { success: false, error: err?.message };
+        }
+        console.warn('Fallo de red en updateHorario, actualizando localmente:', err);
       }
     }
 
@@ -1160,13 +1258,16 @@ class SenaDatabaseService {
         const { error } = await supabase.from('horarios').delete().eq('id', id);
         if (error) {
           if (isSupabaseNetworkOrFetchError(error)) {
-            console.warn('Supabase offline en updateHorario, actualizando localmente.');
+            console.warn('Supabase offline en deleteHorario, eliminando localmente.');
           } else {
             return { success: false, error: `Error de Supabase: ${error.message}` };
           }
         }
       } catch (err: any) {
-        return { success: false, error: err?.message };
+        if (!isSupabaseNetworkOrFetchError(err)) {
+          return { success: false, error: err?.message };
+        }
+        console.warn('Fallo de red en deleteHorario, eliminando localmente:', err);
       }
     }
 
@@ -1234,14 +1335,28 @@ class SenaDatabaseService {
           hora_inicio: h.hora_inicio,
           hora_fin: h.hora_fin,
           materia_competencia: h.materia_competencia,
+          resultado_aprendizaje: h.resultado_aprendizaje || null,
           created_by: h.created_by || null,
         }));
 
-        const { data, error } = await supabase.from('horarios').insert(payload).select();
+        let { data, error } = await supabase.from('horarios').insert(payload).select();
+        if (error && error.message && error.message.includes('resultado_aprendizaje')) {
+          const fallbackPayload = payload.map(({ resultado_aprendizaje, ...rest }) => rest);
+          const retryRes = await supabase.from('horarios').insert(fallbackPayload).select();
+          data = retryRes.data;
+          error = retryRes.error;
+        }
         if (!error && data) {
-          this.horariosCache = [...this.horariosCache, ...data];
+          const merged = data.map((d: any) => {
+            const orig = validToInsert.find(v => v.id === d.id);
+            return { ...orig, ...d, resultado_aprendizaje: d.resultado_aprendizaje || orig?.resultado_aprendizaje };
+          });
+          this.horariosCache = [...this.horariosCache, ...merged];
           this.setStorageItem(STORAGE_KEYS.HORARIOS, this.horariosCache);
-          return { success: true, insertedCount: data.length, conflicts };
+          return { success: true, insertedCount: merged.length, conflicts };
+        }
+        if (error && isSupabaseNetworkOrFetchError(error)) {
+          console.warn('Supabase offline en bulkInsertHorarios, guardando registros localmente:', error);
         }
       } catch (err) {
         console.error('Supabase bulk insert error:', err);
@@ -1387,6 +1502,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS registrado BOOLEAN DEFAULT false;
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS password TEXT;
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS fecha_registro TIMESTAMP WITH TIME ZONE;
+ALTER TABLE public.horarios ADD COLUMN IF NOT EXISTS resultado_aprendizaje TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_profiles_cedula ON public.profiles(cedula);
 CREATE INDEX IF NOT EXISTS idx_profiles_rol ON public.profiles(rol);
@@ -1430,6 +1546,7 @@ CREATE TABLE IF NOT EXISTS public.horarios (
     hora_inicio TIME NOT NULL,
     hora_fin TIME NOT NULL,
     materia_competencia VARCHAR(250) NOT NULL,
+    resultado_aprendizaje TEXT,
     created_by UUID REFERENCES public.profiles(id),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
     CONSTRAINT check_valid_time_interval CHECK (hora_inicio < hora_fin)

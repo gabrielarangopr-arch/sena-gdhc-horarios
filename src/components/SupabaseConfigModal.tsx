@@ -25,7 +25,7 @@ export const SupabaseConfigModal: React.FC<SupabaseConfigModalProps> = ({ onClos
   const [anonKey, setAnonKey] = useState('');
   const [isTesting, setIsTesting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
+  const [testResult, setTestResult] = useState<{ success: boolean; message: string; isPausedOrNetwork?: boolean } | null>(null);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -213,7 +213,7 @@ export const SupabaseConfigModal: React.FC<SupabaseConfigModalProps> = ({ onClos
                     )}
                     <div>
                       <div className="font-bold">
-                        {testResult.success ? 'Conexión Exitosa' : 'Error de Conexión'}
+                        {testResult.success ? 'Conexión Exitosa' : (testResult.isPausedOrNetwork ? 'Proyecto de Supabase Pausado o Sin Red' : 'Error de Conexión')}
                       </div>
                       <div>{testResult.message}</div>
                     </div>

@@ -137,6 +137,7 @@ CREATE TABLE IF NOT EXISTS public.horarios (
   hora_inicio TIME NOT NULL,
   hora_fin TIME NOT NULL,
   materia_competencia VARCHAR(255) NOT NULL,
+  resultado_aprendizaje TEXT,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
   CONSTRAINT chk_horas_logicas CHECK (hora_inicio < hora_fin)
 );
